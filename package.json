@@ -5,9 +5,10 @@
   "main": "build/index.js",
   "type": "module",
   "scripts": {
-    "build": "tsc && node build/index.js",
+    "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
     "dev": "tsc --watch",
-    "prepare": "tsc"
+    "test": "npm run build && node --test test/*.test.js",
+    "start": "node build/index.js"
   },
   "keywords": [
     "mcp",
@@ -20,15 +21,14 @@
   "author": "Your Name",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.4",
-    "axios": "^1.7.9",
-    "axios-retry": "^4.5.0"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "axios": "^1.23.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "typescript": "^5.7.2"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=26.0.0"
   }
 }

@@ -39,11 +39,22 @@ export interface CDCToolRequest {
   location?: string;
 
   // BRFSS parameters
-  dataset_type?: 'obesity_national' | 'obesity_state' | 'diabetes' | 'asthma';
+  dataset_type?:
+    | 'obesity_national'
+    | 'obesity_state'
+    | 'diabetes'
+    | 'asthma'
+    | 'comprehensive';
 
   // Tier 1 Expansion Parameters
   // YRBSS parameters
-  topic?: 'substance_use' | 'mental_health' | 'violence' | 'sexual_behaviors' | 'nutrition' | 'physical_activity';
+  topic?:
+    | 'substance_use'
+    | 'mental_health'
+    | 'violence'
+    | 'sexual_behaviors'
+    | 'nutrition'
+    | 'physical_activity';
 
   // Respiratory parameters
   virus?: 'rsv' | 'covid' | 'flu' | 'combined';
@@ -72,7 +83,8 @@ export interface CDCToolRequest {
   mechanism?: 'fall' | 'motor_vehicle' | 'assault' | 'sports' | 'all';
 
   // Tobacco policy parameters
-  policy_type?: 'smokefree_air' | 'licensure' | 'tax' | 'medicaid_cessation' | 'ecigarette';
+  policy_type?:
+    'smokefree_air' | 'licensure' | 'tax' | 'medicaid_cessation' | 'ecigarette';
   venue?: 'workplace' | 'restaurant' | 'bar' | 'government' | 'school' | 'all';
 
   // Infectious disease parameters
@@ -83,8 +95,16 @@ export interface CDCToolRequest {
   // === PHASE 4 EXPANSION PARAMETERS ===
 
   // NNDSS surveillance parameters
-  nndss_disease?: 'arboviral' | 'hepatitis' | 'tuberculosis' | 'rubella' | 'pertussis' |
-                  'haemophilus' | 'qfever' | 'botulism' | 'all';
+  nndss_disease?:
+    | 'arboviral'
+    | 'hepatitis'
+    | 'tuberculosis'
+    | 'rubella'
+    | 'pertussis'
+    | 'haemophilus'
+    | 'qfever'
+    | 'botulism'
+    | 'all';
 
   // COVID vaccination parameters
   vax_geography?: 'national' | 'state' | 'county';
@@ -92,7 +112,8 @@ export interface CDCToolRequest {
 
   // Drug overdose parameters
   overdose_geography?: 'national' | 'state' | 'county';
-  drug_type?: 'opioid' | 'fentanyl' | 'heroin' | 'cocaine' | 'methamphetamine' | 'all';
+  drug_type?:
+    'opioid' | 'fentanyl' | 'heroin' | 'cocaine' | 'methamphetamine' | 'all';
   provisional?: boolean; // True for provisional data, false for finalized
 
   // Generic search parameters
@@ -138,7 +159,12 @@ export interface PlacesDataRequest {
  * BRFSS Data Request
  */
 export interface BRFSSDataRequest {
-  dataset_type: 'obesity_national' | 'obesity_state' | 'diabetes' | 'asthma';
+  dataset_type:
+    | 'obesity_national'
+    | 'obesity_state'
+    | 'diabetes'
+    | 'asthma'
+    | 'comprehensive';
   year?: number;
   state?: string;
   limit: number;

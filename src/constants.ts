@@ -16,19 +16,26 @@ export const REQUEST_DELAY_MS = 500;
  * Available CDC datasets with their Socrata dataset IDs
  */
 export const DATASETS = {
-  // PLACES: Local Data for Better Health (5 datasets)
-  // 40+ health measures × 5 geographic levels
-  places_county_2024: 'swc5-untb',
-  places_county_2023: 'i46a-9kgh',
-  places_place_2024: 'eav7-hnsx',
-  places_tract_2024: 'q9s5-f4ms',
-  places_zcta_2024: 'qnzd-25i4', // Fixed: was 'csmw-bzzp' (404 error)
+  // PLACES: Local Data for Better Health (12 datasets)
+  // 40+ health measures × 4 geographic levels
+  places_county_2023: 'h3ej-a9ec',
+  places_place_2023: 'krqc-563j',
+  places_tract_2023: 'em5e-5hvn',
+  places_zcta_2023: '9umn-c3jf',
+  places_county_2024: 'fu4u-a9bh',
+  places_place_2024: 'sd8v-uq83',
+  places_tract_2024: 'ai6z-tcin',
+  places_zcta_2024: '4r2x-hcfq',
+  places_county_2025: 'swc5-untb',
+  places_place_2025: 'eav7-hnsx',
+  places_tract_2025: 'cwsq-ngmh',
+  places_zcta_2025: 'qnzd-25i4',
 
   // BRFSS: Behavioral Risk Factor Surveillance System (6 datasets)
-  brfss_obesity_national: 'tcmp-75zb',
-  brfss_obesity_state: 'xtew-z72g',
-  brfss_diabetes: '7yww-23y7',
-  brfss_asthma: 'kj5r-3dtm',
+  brfss_obesity_national: 'dttw-5yxu',
+  brfss_obesity_state: 'dttw-5yxu',
+  brfss_diabetes: 'dttw-5yxu',
+  brfss_asthma: 'dttw-5yxu',
   brfss_asthma_prevalence: 'xb47-c5mz', // Current asthma prevalence (2011+)
   brfss_tobacco_use: '8zak-ewtm', // Tobacco use trends (1995-2010)
 
@@ -72,7 +79,8 @@ export const DATASETS = {
   death_rates_major_causes: '6rkc-nb2q', // Age-Adjusted Death Rates for Leading Causes
 
   // Environmental Health (1 dataset)
-  air_quality_tracking: 'cjae-szjv', // Air Quality Measures - National Environmental Health Tracking
+  air_quality_tracking: '53mz-4zqd',
+  air_quality_ozone: '3vxk-q2jk',
 
   // Tobacco Impact & Policy (1 dataset)
   sammec_smoking_impact: '4yyu-3s69', // SAMMEC - Smoking-Attributable Mortality, Morbidity, Economic Costs
@@ -176,11 +184,19 @@ export type DatasetName = keyof typeof DATASETS;
  * Dataset descriptions for documentation
  */
 export const DATASET_DESCRIPTIONS: Record<DatasetName, string> = {
-  places_county_2024: 'PLACES: County-level disease prevalence (2024)',
-  places_county_2023: 'PLACES: County-level disease prevalence (2023)',
-  places_place_2024: 'PLACES: City/town-level disease prevalence (2024)',
-  places_tract_2024: 'PLACES: Census tract-level disease prevalence (2024)',
-  places_zcta_2024: 'PLACES: ZIP code-level disease prevalence (2024)',
+  places_county_2023: 'PLACES: county data, 2023 release',
+  places_place_2023: 'PLACES: place data, 2023 release',
+  places_tract_2023: 'PLACES: tract data, 2023 release',
+  places_zcta_2023: 'PLACES: zcta data, 2023 release',
+  places_county_2024: 'PLACES: county data, 2024 release',
+  places_place_2024: 'PLACES: place data, 2024 release',
+  places_tract_2024: 'PLACES: tract data, 2024 release',
+  places_zcta_2024: 'PLACES: zcta data, 2024 release',
+  places_county_2025: 'PLACES: county data, 2025 release',
+  places_place_2025: 'PLACES: place data, 2025 release',
+  places_tract_2025: 'PLACES: tract data, 2025 release',
+  places_zcta_2025: 'PLACES: zcta data, 2025 release',
+
   brfss_obesity_national: 'BRFSS: National obesity prevalence trends',
   brfss_obesity_state: 'BRFSS: State-level obesity prevalence',
   brfss_diabetes: 'BRFSS: Diabetes prevalence data',
@@ -188,79 +204,126 @@ export const DATASET_DESCRIPTIONS: Record<DatasetName, string> = {
   brfss_asthma_prevalence: 'BRFSS: Current asthma prevalence (2011+)',
   brfss_tobacco_use: 'BRFSS: Tobacco use prevalence trends (1995-2010)',
   nutrition_obesity: 'Nutrition, Physical Activity, and Obesity - Behavioral',
-  nutrition_policy_environmental: 'Nutrition, Physical Activity - Policy/Environmental',
-  nutrition_commute_patterns: 'Nutrition, Physical Activity - Commuting Patterns',
+  nutrition_policy_environmental:
+    'Nutrition, Physical Activity - Policy/Environmental',
+  nutrition_commute_patterns:
+    'Nutrition, Physical Activity - Commuting Patterns',
   heart_disease_mortality: 'Heart Disease Mortality by State',
   diabetes_indicators: 'Diabetes Surveillance System indicators',
   covid_cases: 'COVID-19 Case Surveillance (if available)',
   cancer_incidence: 'Cancer incidence statistics',
   vsrr_quarterly_mortality: 'VSRR: Quarterly provisional mortality estimates',
   vsrr_maternal_mortality: 'VSRR: Provisional maternal death counts',
-  vsrr_infant_mortality: 'VSRR: Quarterly provisional infant mortality estimates',
-  nchs_death_rates_life_expectancy: 'NCHS: Death rates and life expectancy at birth (since 1900)',
+  vsrr_infant_mortality:
+    'VSRR: Quarterly provisional infant mortality estimates',
+  nchs_death_rates_life_expectancy:
+    'NCHS: Death rates and life expectancy at birth (since 1900)',
   adult_tobacco_consumption: 'Adult tobacco consumption in the U.S. (2000+)',
 
   // Tier 1 Expansion Descriptions
-  brfss_comprehensive: 'BRFSS: Comprehensive prevalence data 2011-present (30+ health measures)',
-  yrbss_high_school: 'YRBSS: High school youth risk behaviors (substance use, mental health, violence)',
-  respiratory_combined: 'Respiratory Surveillance: Combined RSV/COVID-19/Flu hospitalizations',
-  teen_vaccinations: 'Vaccination Coverage: Adolescents 13-17 years (HPV, Tdap, MenACWY)',
-  vsrr_birth_quarterly: 'VSRR: Quarterly provisional birth indicators (rates, cesarean, preterm)',
-  death_rates_major_causes: 'NCHS: Age-adjusted death rates for leading causes of death',
-  air_quality_tracking: 'Environmental Health: Air quality measures (PM2.5, ozone) with health tracking',
-  sammec_smoking_impact: 'SAMMEC: Smoking-attributable mortality, morbidity, and economic costs',
-  oral_health_indicators: 'NOHSS: Adult oral health indicators (dental visits, tooth loss, cancer screening)',
-  vision_health: 'BRFSS: Vision and eye health surveillance (blindness, exams, diabetic retinopathy)',
+  brfss_comprehensive:
+    'BRFSS: Comprehensive prevalence data 2011-present (30+ health measures)',
+  yrbss_high_school:
+    'YRBSS: High school youth risk behaviors (substance use, mental health, violence)',
+  respiratory_combined:
+    'Respiratory Surveillance: Combined RSV/COVID-19/Flu hospitalizations',
+  teen_vaccinations:
+    'Vaccination Coverage: Adolescents 13-17 years (HPV, Tdap, MenACWY)',
+  vsrr_birth_quarterly:
+    'VSRR: Quarterly provisional birth indicators (rates, cesarean, preterm)',
+  death_rates_major_causes:
+    'NCHS: Age-adjusted death rates for leading causes of death',
+  air_quality_tracking: 'Daily county PM2.5, 2001–2022',
+  air_quality_ozone: 'Daily county ozone, 2001–2022',
+  sammec_smoking_impact:
+    'SAMMEC: Smoking-attributable mortality, morbidity, and economic costs',
+  oral_health_indicators:
+    'NOHSS: Adult oral health indicators (dental visits, tooth loss, cancer screening)',
+  vision_health:
+    'BRFSS: Vision and eye health surveillance (blindness, exams, diabetic retinopathy)',
 
   // Tier 2 Expansion Descriptions
-  rsv_hospitalizations: 'RSV-NET: RSV-specific hospitalization surveillance by age group',
-  flu_vaccination_coverage: 'Influenza Vaccination Coverage: All ages 6+ months by race, state',
-  pregnant_vaccinations: 'Vaccination Coverage: Pregnant women (flu, Tdap during pregnancy)',
-  kindergarten_vaccinations: 'Kindergarten Vaccination Coverage: School entry rates and exemption trends',
+  rsv_hospitalizations:
+    'RSV-NET: RSV-specific hospitalization surveillance by age group',
+  flu_vaccination_coverage:
+    'Influenza Vaccination Coverage: All ages 6+ months by race, state',
+  pregnant_vaccinations:
+    'Vaccination Coverage: Pregnant women (flu, Tdap during pregnancy)',
+  kindergarten_vaccinations:
+    'Kindergarten Vaccination Coverage: School entry rates and exemption trends',
   birth_rates_age: 'NCHS: Age-specific fertility rates over time',
-  tbi_surveillance: 'TBI Surveillance: Emergency visits, hospitalizations, deaths by mechanism',
-  smokefree_air_legislation: 'STATE System: Smokefree indoor air laws by venue type',
-  medicaid_cessation_coverage: 'Medicaid Coverage: Smoking cessation treatment policies by state',
-  brfss_smart_county: 'BRFSS SMART: Metropolitan Area Risk Trends - county-level prevalence',
-  youth_nutrition_activity: 'NPAO: Youth-specific nutrition and physical activity data',
-  pneumococcal_disease: 'Invasive Pneumococcal Disease: 25-year serotype surveillance (1998-2023)',
-  foodborne_outbreaks: 'NORS: Foodborne/waterborne disease outbreak surveillance',
+  tbi_surveillance:
+    'TBI Surveillance: Emergency visits, hospitalizations, deaths by mechanism',
+  smokefree_air_legislation:
+    'STATE System: Smokefree indoor air laws by venue type',
+  medicaid_cessation_coverage:
+    'Medicaid Coverage: Smoking cessation treatment policies by state',
+  brfss_smart_county:
+    'BRFSS SMART: Metropolitan Area Risk Trends - county-level prevalence',
+  youth_nutrition_activity:
+    'NPAO: Youth-specific nutrition and physical activity data',
+  pneumococcal_disease:
+    'Invasive Pneumococcal Disease: 25-year serotype surveillance (1998-2023)',
+  foodborne_outbreaks:
+    'NORS: Foodborne/waterborne disease outbreak surveillance',
 
   // Tier 3 Expansion Descriptions
-  breastfeeding_nis: 'NIS: Breastfeeding rates - initiation, duration, exclusivity by state',
-  pramstat_2009: 'PRAMStat: Pregnancy Risk Assessment Monitoring System 2009 data',
+  breastfeeding_nis:
+    'NIS: Breastfeeding rates - initiation, duration, exclusivity by state',
+  pramstat_2009:
+    'PRAMStat: Pregnancy Risk Assessment Monitoring System 2009 data',
   tobacco_licensure: 'STATE System: Tobacco retailer licensure laws by state',
   tobacco_tax: 'STATE System: Cigarette and tobacco tax legislation',
-  ecigarette_legislation: 'STATE System: E-cigarette regulation and taxation policies',
+  ecigarette_legislation:
+    'STATE System: E-cigarette regulation and taxation policies',
   water_fluoridation: 'Water Systems: Community water fluoridation statistics',
   alcohol_impaired_driving: 'FARS: Alcohol-impaired driving deaths by state',
-  brfss_healthcare_access_historical: 'BRFSS: Historical health care access/coverage trends 1995-2010',
+  brfss_healthcare_access_historical:
+    'BRFSS: Historical health care access/coverage trends 1995-2010',
 
   // Phase 4 Expansion Descriptions
-  nndss_arboviral: 'NNDSS: Arboviral diseases surveillance (West Nile, encephalitis) - weekly provisional',
-  nndss_hepatitis: 'NNDSS: Hepatitis A, B, C surveillance (acute + perinatal) - weekly provisional',
-  nndss_tuberculosis: 'NNDSS: Tuberculosis surveillance (weekly provisional 2020-2022)',
-  nndss_rubella: 'NNDSS: Rubella & congenital rubella syndrome - weekly provisional',
-  nndss_pertussis: 'NNDSS: Pertussis & poliomyelitis surveillance - weekly provisional',
-  nndss_haemophilus: 'NNDSS: Haemophilus influenzae invasive disease (age <5) - weekly provisional',
-  nndss_qfever: 'NNDSS: Q fever (acute & chronic) surveillance - weekly provisional',
-  nndss_botulism: 'NNDSS: Botulism (foodborne, infant, wound) - weekly provisional',
+  nndss_arboviral:
+    'NNDSS: Arboviral diseases surveillance (West Nile, encephalitis) - weekly provisional',
+  nndss_hepatitis:
+    'NNDSS: Hepatitis A, B, C surveillance (acute + perinatal) - weekly provisional',
+  nndss_tuberculosis:
+    'NNDSS: Tuberculosis surveillance (weekly provisional 2020-2022)',
+  nndss_rubella:
+    'NNDSS: Rubella & congenital rubella syndrome - weekly provisional',
+  nndss_pertussis:
+    'NNDSS: Pertussis & poliomyelitis surveillance - weekly provisional',
+  nndss_haemophilus:
+    'NNDSS: Haemophilus influenzae invasive disease (age <5) - weekly provisional',
+  nndss_qfever:
+    'NNDSS: Q fever (acute & chronic) surveillance - weekly provisional',
+  nndss_botulism:
+    'NNDSS: Botulism (foodborne, infant, wound) - weekly provisional',
   nndss_tb_2019: 'NNDSS: Tuberculosis surveillance 2019 (historical trends)',
   nndss_tb_2018: 'NNDSS: Tuberculosis surveillance 2018 (historical trends)',
   nndss_tb_2017: 'NNDSS: Tuberculosis surveillance 2017 (historical trends)',
   nndss_tb_2016: 'NNDSS: Tuberculosis surveillance 2016 (historical trends)',
   nndss_tb_2015: 'NNDSS: Tuberculosis surveillance 2015 (historical trends)',
   nndss_tb_2014: 'NNDSS: Tuberculosis surveillance 2014 (historical trends)',
-  covid_vax_jurisdiction: 'COVID-19 Vaccination: National/state/territory level (weekly updates)',
-  covid_vax_county: 'COVID-19 Vaccination: County-level + equity metrics (SVI, urban/rural)',
-  covid_vax_respiratory_weekly: 'Respiratory Virus Vaccination: Weekly flu/COVID/RSV coverage (all ages)',
-  covid_vax_age_trends: 'COVID-19 Vaccination: Age group trends & case correlation (archived Oct 2022)',
-  overdose_provisional_state: 'VSRR: Provisional drug overdose deaths (monthly state-level)',
-  overdose_county: 'VSRR: County-level overdose deaths (12-month ending provisional)',
-  overdose_by_drug: 'VSRR: Overdose deaths by specific drugs (opioids, fentanyl, cocaine, meth)',
-  overdose_demographics: 'VSRR: Overdose deaths by demographics (age, sex, race, drug type)',
-  overdose_nowcast: 'VSRR: Early model-based overdose estimates (nowcasting with lag adjustment)',
-  nchs_injury_mortality: 'NCHS: Injury mortality - all mechanisms and intents (annual)',
+  covid_vax_jurisdiction:
+    'COVID-19 Vaccination: National/state/territory level (weekly updates)',
+  covid_vax_county:
+    'COVID-19 Vaccination: County-level + equity metrics (SVI, urban/rural)',
+  covid_vax_respiratory_weekly:
+    'Respiratory Virus Vaccination: Weekly flu/COVID/RSV coverage (all ages)',
+  covid_vax_age_trends:
+    'COVID-19 Vaccination: Age group trends & case correlation (archived Oct 2022)',
+  overdose_provisional_state:
+    'VSRR: Provisional drug overdose deaths (monthly state-level)',
+  overdose_county:
+    'VSRR: County-level overdose deaths (12-month ending provisional)',
+  overdose_by_drug:
+    'VSRR: Overdose deaths by specific drugs (opioids, fentanyl, cocaine, meth)',
+  overdose_demographics:
+    'VSRR: Overdose deaths by demographics (age, sex, race, drug type)',
+  overdose_nowcast:
+    'VSRR: Early model-based overdose estimates (nowcasting with lag adjustment)',
+  nchs_injury_mortality:
+    'NCHS: Injury mortality - all mechanisms and intents (annual)',
 };
 
 /**

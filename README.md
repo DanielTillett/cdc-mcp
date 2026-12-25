@@ -1,5 +1,12 @@
 # Unofficial CDC MCP Server
 
+## BioClaw setup
+
+Use Node.js 26 or later. Run `npm ci` and `npm test` in this checkout to build and run the offline tests. Start the stdio server with `npm start`.
+
+PLACES `year` selects the release, from 2023 to 2025. Check the returned observation year. BRFSS uses survey years. Birth statistics are national. Air quality uses numeric state and county FIPS codes with pagination per pollutant. Select a single disease for NNDSS.
+
+
 A comprehensive MCP (Model Context Protocol) server providing access to CDC (Centers for Disease Control and Prevention) public health data through the Socrata Open Data API (SODA).
 
 **Total Datasets**: 73 (no authentication required)

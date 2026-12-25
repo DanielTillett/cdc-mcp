@@ -4,7 +4,7 @@
  */
 
 import axios, { AxiosInstance } from 'axios';
-import axiosRetry from 'axios-retry';
+
 import {
   CDC_BASE_URL,
   CHRONICDATA_BASE_URL,
@@ -21,13 +21,78 @@ import {
   RateLimiter,
 } from './types.js';
 
+const states: Record<string, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  DC: 'District of Columbia',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+};
+function stateName(state: string) {
+  return states[state.toUpperCase()] ?? state;
+}
+function literal(value: string) {
+  return value.replaceAll("'", "''");
+}
+const brfssFilters: Record<string, string> = {
+  brfss_obesity_national:
+    "topic='BMI Categories' AND response LIKE 'Obese%' AND locationabbr='US'",
+  brfss_obesity_state:
+    "topic='BMI Categories' AND response LIKE 'Obese%' AND locationabbr NOT IN ('US','UW')",
+  brfss_asthma: "questionid='_CASTHM1' AND response='Yes'",
+  brfss_diabetes: "topic='Diabetes' AND response='Yes'",
+};
 export class CDCClient {
   private rateLimiter: RateLimiter;
   private axiosInstance: AxiosInstance;
-  private appToken?: string;
 
   constructor(appToken?: string) {
-    this.appToken = appToken;
     this.rateLimiter = {
       lastRequestTime: 0,
       delay: REQUEST_DELAY_MS,
@@ -41,49 +106,35 @@ export class CDCClient {
     // Add X-App-Token header if provided (Socrata standard authentication)
     if (appToken) {
       headers['X-App-Token'] = appToken;
-      console.log('CDC Client: Using app token for enhanced rate limits');
+      console.error('CDC Client: Using app token for enhanced rate limits');
     }
 
     this.axiosInstance = axios.create({
       timeout: 30000,
       headers,
     });
-
-    // Configure automatic retries
-    axiosRetry(this.axiosInstance, {
-      retries: 3,
-      retryDelay: axiosRetry.exponentialDelay,
-      retryCondition: (error) => {
-        return (
-          axiosRetry.isNetworkOrIdempotentRequestError(error) ||
-          error.response?.status === 429 // Rate limit
-        );
-      },
-    });
   }
-
   /**
    * Implement rate limiting between requests
    */
   private async rateLimit(): Promise<void> {
     const now = Date.now();
-    const timeSinceLastRequest = now - this.rateLimiter.lastRequestTime;
-
-    if (timeSinceLastRequest < this.rateLimiter.delay) {
-      const sleepTime = this.rateLimiter.delay - timeSinceLastRequest;
-      await new Promise((resolve) => setTimeout(resolve, sleepTime));
-    }
-
-    this.rateLimiter.lastRequestTime = Date.now();
+    const slot = Math.max(
+      now,
+      this.rateLimiter.lastRequestTime + this.rateLimiter.delay,
+    );
+    this.rateLimiter.lastRequestTime = slot;
+    if (slot > now)
+      await new Promise((resolve) => setTimeout(resolve, slot - now));
   }
-
   /**
    * Make a request to CDC SODA API with rate limiting
    */
   private async makeRequest(
     endpoint: string,
     params: Record<string, any> = {},
-    baseUrl: string = CDC_BASE_URL
+    baseUrl: string = CDC_BASE_URL,
+    attempt = 0,
   ): Promise<any[]> {
     await this.rateLimit();
 
@@ -91,16 +142,45 @@ export class CDCClient {
 
     try {
       const response = await this.axiosInstance.get(url, { params });
-      console.log(`CDC API request successful: ${endpoint}`);
+      console.error(`CDC API request successful: ${endpoint}`);
+      if (
+        !Array.isArray(response.data) ||
+        response.data.some(
+          (row) => !row || typeof row !== 'object' || Array.isArray(row),
+        )
+      )
+        throw new Error('Invalid CDC dataset response');
       return response.data;
     } catch (error: any) {
+      const status = error.response?.status;
+      if (
+        attempt < 3 &&
+        axios.isAxiosError(error) &&
+        (!status || status === 429 || status >= 500)
+      ) {
+        const wait = Number(error.response?.headers?.['retry-after']);
+        if (!Number.isFinite(wait) || wait <= 30) {
+          await new Promise((resolve) =>
+            setTimeout(
+              resolve,
+              Math.max(
+                500 * 2 ** attempt,
+                Number.isFinite(wait) ? wait * 1000 : 0,
+              ),
+            ),
+          );
+          return this.makeRequest(endpoint, params, baseUrl, attempt + 1);
+        }
+      }
       if (error.response?.status === 429) {
         throw new Error('CDC API rate limit exceeded. Please try again later.');
       } else if (error.response?.status === 403) {
         throw new Error(`Access denied to dataset: ${endpoint}`);
       } else {
-        throw new Error(`Failed to fetch CDC data: ${error.message}`);
-    }
+        throw new Error(`Failed to fetch CDC data: ${error.message}`, {
+          cause: error,
+        });
+      }
     }
   }
 
@@ -108,12 +188,22 @@ export class CDCClient {
    * Get PLACES (Local Data for Better Health) data
    */
   async getPlacesData(request: PlacesDataRequest): Promise<CDCResponse> {
-    const { geography_level, year, state, measure_id, location, limit, offset } = request;
+    const {
+      geography_level,
+      year,
+      state,
+      measure_id,
+      location,
+      limit,
+      offset,
+    } = request;
 
     // Select appropriate dataset
     const datasetKey = `places_${geography_level}_${year}` as DatasetName;
     if (!(datasetKey in DATASETS)) {
-      throw new Error(`Invalid geography_level/year combination: ${geography_level}/${year}`);
+      throw new Error(
+        `Invalid geography_level/year combination: ${geography_level}/${year}`,
+      );
     }
 
     const datasetId = DATASETS[datasetKey];
@@ -126,9 +216,12 @@ export class CDCClient {
 
     // Build WHERE clause
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`stateabbr='${state.toUpperCase()}'`);
-    if (measure_id) whereClauses.push(`measureid='${measure_id.toUpperCase()}'`);
-    if (location) whereClauses.push(`locationname='${location}'`);
+    if (state && geography_level === 'zcta')
+      throw new Error('ZCTA data has no state field');
+    if (state) whereClauses.push(`stateabbr='${literal(state.toUpperCase())}'`);
+    if (measure_id)
+      whereClauses.push(`measureid='${literal(measure_id.toUpperCase())}'`);
+    if (location) whereClauses.push(`locationname='${literal(location)}'`);
 
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
@@ -162,15 +255,19 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (year !== undefined) whereClauses.push(`year=${year}`);
-    if (state) whereClauses.push(`locationabbr='${state.toUpperCase()}'`);
+    if (brfssFilters[datasetKey]) whereClauses.push(brfssFilters[datasetKey]);
+    if (dataset_type === 'obesity_national' && state)
+      throw new Error('Use obesity_state for state queries');
+    if (year !== undefined) whereClauses.push(`year='${year}'`);
+    if (state)
+      whereClauses.push(`locationabbr='${literal(state.toUpperCase())}'`);
 
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
 
     // BRFSS data is on chronicdata.cdc.gov
-    const data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
+    const data = await this.makeRequest(datasetId, params);
 
     return {
       dataset: datasetKey,
@@ -183,13 +280,22 @@ export class CDCClient {
    * Generic search across any CDC dataset
    */
   async searchDataset(request: SearchDatasetRequest): Promise<CDCResponse> {
-    const { dataset_name, select_fields, where_clause, order_by, limit, offset } = request;
+    const {
+      dataset_name,
+      select_fields,
+      where_clause,
+      order_by,
+      limit,
+      offset,
+    } = request;
 
     // Check if dataset_name is a key in DATASETS or a direct dataset ID
     let datasetId: string;
-    if (dataset_name in DATASETS) {
+    if (Object.hasOwn(DATASETS, dataset_name)) {
       datasetId = DATASETS[dataset_name as DatasetName];
     } else {
+      if (!/^[a-z0-9]{4}-[a-z0-9]{4}$/.test(dataset_name))
+        throw new Error('Invalid dataset name or ID');
       datasetId = dataset_name;
     }
 
@@ -210,12 +316,19 @@ export class CDCClient {
       params.$order = order_by;
     }
 
+    if (Object.hasOwn(brfssFilters, dataset_name))
+      params.$where = [
+        brfssFilters[dataset_name],
+        where_clause && '(' + where_clause + ')',
+      ]
+        .filter(Boolean)
+        .join(' AND ');
     // Try data.cdc.gov first, fall back to chronicdata.cdc.gov
     let data: any[];
     try {
       data = await this.makeRequest(datasetId, params);
     } catch (error) {
-      console.log('Trying chronicdata.cdc.gov...');
+      if ((error as any).cause?.response?.status !== 404) throw error;
       data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
     }
 
@@ -230,18 +343,27 @@ export class CDCClient {
    * Get list of available measures for a dataset
    */
   async getAvailableMeasures(dataset_type: string): Promise<CDCResponse> {
-    if (!(dataset_type in DATASETS)) {
+    if (!Object.hasOwn(DATASETS, dataset_type)) {
       throw new Error(`Invalid dataset type: ${dataset_type}`);
     }
 
     const datasetId = DATASETS[dataset_type as DatasetName];
 
-    // Get distinct measure IDs
+    const fields = dataset_type.startsWith('places_')
+      ? 'measureid,measure'
+      : datasetId === DATASETS.brfss_comprehensive
+        ? 'questionid,question'
+        : null;
+    if (!fields)
+      throw new Error(
+        'Measure lookup supports PLACES and comprehensive BRFSS data',
+      );
     const params = {
-      $select: 'DISTINCT measureid, measure',
+      $select: fields,
+      $group: fields,
+      $where: brfssFilters[dataset_type],
       $limit: 1000,
     };
-
     const data = await this.makeRequest(datasetId, params);
 
     return {
@@ -276,7 +398,7 @@ export class CDCClient {
     topic?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     const datasetId = DATASETS.yrbss_high_school;
 
@@ -286,17 +408,21 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`locationabbr='${state.toUpperCase()}'`);
+    if (state)
+      whereClauses.push(`locationabbr='${literal(state.toUpperCase())}'`);
     if (year) whereClauses.push(`year=${year}`);
     if (topic) {
       // Topic mapping to YRBSS question categories
       const topicMap: Record<string, string> = {
-        substance_use: "topic LIKE '%Tobacco%' OR topic LIKE '%Alcohol%' OR topic LIKE '%Marijuana%'",
+        substance_use:
+          "topic LIKE '%Tobacco%' OR topic LIKE '%Alcohol%' OR topic LIKE '%Marijuana%'",
         mental_health: "topic LIKE '%Mental Health%' OR topic LIKE '%Suicide%'",
         violence: "topic LIKE '%Violence%' OR topic LIKE '%Bullying%'",
         sexual_behaviors: "topic LIKE '%Sexual%'",
-        nutrition: "topic LIKE '%Dietary%' OR topic LIKE '%Fruit%' OR topic LIKE '%Vegetable%'",
-        physical_activity: "topic LIKE '%Physical Activity%' OR topic LIKE '%Sports%'",
+        nutrition:
+          "topic LIKE '%Dietary%' OR topic LIKE '%Fruit%' OR topic LIKE '%Vegetable%'",
+        physical_activity:
+          "topic LIKE '%Physical Activity%' OR topic LIKE '%Sports%'",
       };
       if (topicMap[topic]) {
         whereClauses.push(`(${topicMap[topic]})`);
@@ -324,30 +450,30 @@ export class CDCClient {
     state?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     const datasetId = DATASETS.respiratory_combined;
 
     const params: Record<string, any> = {
       $limit: Math.min(limit, 50000),
       $offset: offset,
-      $order: 'weekendingdate DESC',
+      $order: 'date DESC',
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`jurisdiction='${state}'`);
-    if (year) whereClauses.push(`year=${year}`);
+    if (state) whereClauses.push(`state='${literal(stateName(state))}'`);
+    if (year)
+      whereClauses.push(
+        `date >= '${year}-01-01' AND date < '${year + 1}-01-01'`,
+      );
     if (virus && virus !== 'combined') {
-      const virusMap: Record<string, string> = {
-        rsv: "indicator LIKE '%RSV%'",
-        covid: "indicator LIKE '%COVID%'",
-        flu: "indicator LIKE '%Influenza%' OR indicator LIKE '%Flu%'",
+      const networks: Record<string, string> = {
+        rsv: 'RSV-NET',
+        covid: 'COVID-NET',
+        flu: 'FluSurv-NET',
       };
-      if (virusMap[virus]) {
-        whereClauses.push(`(${virusMap[virus]})`);
-      }
+      whereClauses.push(`surveillance_network='${networks[virus]}'`);
     }
-
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
@@ -370,13 +496,13 @@ export class CDCClient {
     vaccine_type?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Select appropriate dataset based on age group
     const datasetMap: Record<string, DatasetName> = {
       teen: 'teen_vaccinations',
-      pregnant: 'h7pm-wmjc' as any, // Not in DATASETS yet
-      kindergarten: 'ijqb-a7ye' as any, // Not in DATASETS yet
+      pregnant: 'pregnant_vaccinations',
+      kindergarten: 'kindergarten_vaccinations',
     };
 
     const datasetKey = datasetMap[age_group] || 'teen_vaccinations';
@@ -388,8 +514,8 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`geography='${state}'`);
-    if (year) whereClauses.push(`year=${year}`);
+    if (state) whereClauses.push(`geography='${literal(stateName(state))}'`);
+    if (year) whereClauses.push(`year_season LIKE '${year}%'`);
     if (vaccine_type) {
       const vaccineMap: Record<string, string> = {
         hpv: "vaccine LIKE '%HPV%'",
@@ -423,33 +549,24 @@ export class CDCClient {
     state?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
-    // Use quarterly birth indicators by default
-    const datasetId = indicator === 'birth_rate'
-      ? DATASETS.death_rates_major_causes // Placeholder - contains vital stats
-      : DATASETS.vsrr_birth_quarterly;
-
+    if (state) throw new Error('The quarterly birth dataset is national');
+    const datasetId = DATASETS.vsrr_birth_quarterly;
     const params: Record<string, any> = {
-      $limit: Math.min(limit, 50000),
+      $limit: limit,
       $offset: offset,
-      $order: 'year DESC',
+      $order: 'year_and_quarter DESC',
     };
-
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`jurisdiction='${state}'`);
-    if (year) whereClauses.push(`year=${year}`);
-    if (indicator && indicator !== 'birth_rate') {
-      const indicatorMap: Record<string, string> = {
-        preterm: "indicator LIKE '%Preterm%'",
-        cesarean: "indicator LIKE '%Cesarean%' OR indicator LIKE '%C-section%'",
-        low_birth_weight: "indicator LIKE '%Low birth weight%'",
-      };
-      if (indicatorMap[indicator]) {
-        whereClauses.push(`(${indicatorMap[indicator]})`);
-      }
-    }
-
+    if (year) whereClauses.push(`year_and_quarter LIKE '${year} %'`);
+    const filters: Record<string, string> = {
+      birth_rate: "topic='Birth Rates'",
+      preterm: "indicator LIKE 'Total preterm%'",
+      cesarean: "indicator='Cesarean'",
+      low_birth_weight: "indicator LIKE 'Low birthweight%'",
+    };
+    whereClauses.push(filters[indicator || 'birth_rate']);
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
@@ -472,43 +589,36 @@ export class CDCClient {
     county?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
-    const datasetId = DATASETS.air_quality_tracking;
-
-    const params: Record<string, any> = {
-      $limit: Math.min(limit, 50000),
-      $offset: offset,
-      $order: 'year DESC',
-    };
-
-    const whereClauses: string[] = [];
-    if (state) whereClauses.push(`statefips='${state}' OR statename='${state}'`);
-    if (county) whereClauses.push(`countyname LIKE '%${county}%'`);
-    if (year) whereClauses.push(`year=${year}`);
-    if (pollutant && pollutant !== 'combined') {
-      const pollutantMap: Record<string, string> = {
-        pm25: "measurename LIKE '%PM2.5%' OR measurename LIKE '%Particulate%'",
-        ozone: "measurename LIKE '%Ozone%' OR measurename LIKE '%O3%'",
-      };
-      if (pollutantMap[pollutant]) {
-        whereClauses.push(`(${pollutantMap[pollutant]})`);
-      }
+    const where: string[] = [];
+    if (state || county) {
+      if (
+        !state ||
+        !/^\d{1,2}$/.test(state) ||
+        (county && !/^\d{1,3}$/.test(county))
+      )
+        throw new Error('Use state and county FIPS codes for air quality');
+      where.push(`statefips='${Number(state)}'`);
+      if (county) where.push(`countyfips='${Number(county)}'`);
     }
-
-    if (whereClauses.length > 0) {
-      params.$where = whereClauses.join(' AND ');
+    if (year) where.push(`year=${year}`);
+    const data: any[] = [];
+    for (const [name, id] of Object.entries({
+      pm25: DATASETS.air_quality_tracking,
+      ozone: DATASETS.air_quality_ozone,
+    })) {
+      if (pollutant && pollutant !== 'combined' && pollutant !== name) continue;
+      const rows = await this.makeRequest(id, {
+        $limit: limit,
+        $offset: offset,
+        $where: where.join(' AND ') || undefined,
+        $order: 'year DESC',
+      });
+      data.push(...rows.map((row) => ({ ...row, pollutant: name })));
     }
-
-    const data = await this.makeRequest(datasetId, params);
-
-    return {
-      dataset: 'air_quality_tracking',
-      count: data.length,
-      data,
-    };
+    return { dataset: 'air_quality_tracking', count: data.length, data };
   }
-
   /**
    * Get tobacco impact data (SAMMEC - Smoking-Attributable Mortality, Morbidity, Economic Costs)
    */
@@ -517,7 +627,7 @@ export class CDCClient {
     state?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     const datasetId = DATASETS.sammec_smoking_impact;
 
@@ -527,7 +637,8 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`locationabbr='${state.toUpperCase()}'`);
+    if (state)
+      whereClauses.push(`locationabbr='${literal(state.toUpperCase())}'`);
     if (year) whereClauses.push(`year=${year}`);
     if (impact_type) {
       const impactMap: Record<string, string> = {
@@ -544,7 +655,11 @@ export class CDCClient {
       params.$where = whereClauses.join(' AND ');
     }
 
-    const data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
+    const data = await this.makeRequest(
+      datasetId,
+      params,
+      CHRONICDATA_BASE_URL,
+    );
 
     return {
       dataset: 'sammec_smoking_impact',
@@ -561,12 +676,13 @@ export class CDCClient {
     state?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Select appropriate dataset based on health domain
-    const datasetId = health_domain === 'oral'
-      ? DATASETS.oral_health_indicators
-      : DATASETS.vision_health;
+    const datasetId =
+      health_domain === 'oral'
+        ? DATASETS.oral_health_indicators
+        : DATASETS.vision_health;
 
     const params: Record<string, any> = {
       $limit: Math.min(limit, 50000),
@@ -574,17 +690,23 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`locationabbr='${state.toUpperCase()}'`);
+    if (state)
+      whereClauses.push(`locationabbr='${literal(state.toUpperCase())}'`);
     if (year) whereClauses.push(`year=${year}`);
 
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
 
-    const data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
+    const data = await this.makeRequest(
+      datasetId,
+      params,
+      CHRONICDATA_BASE_URL,
+    );
 
     return {
-      dataset: health_domain === 'oral' ? 'oral_health_indicators' : 'vision_health',
+      dataset:
+        health_domain === 'oral' ? 'oral_health_indicators' : 'vision_health',
       count: data.length,
       data,
     };
@@ -601,7 +723,7 @@ export class CDCClient {
     mechanism?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     const datasetId = DATASETS.tbi_surveillance;
 
@@ -611,25 +733,9 @@ export class CDCClient {
       $order: 'year DESC',
     };
 
-    const whereClauses: string[] = [];
-    if (state) whereClauses.push(`state='${state}'`);
-    if (year) whereClauses.push(`year=${year}`);
-    if (mechanism && mechanism !== 'all') {
-      const mechanismMap: Record<string, string> = {
-        fall: "injurymechanism LIKE '%Fall%' OR injurymechanism LIKE '%Unintentional Fall%'",
-        motor_vehicle: "injurymechanism LIKE '%Motor Vehicle%' OR injurymechanism LIKE '%MVT%'",
-        assault: "injurymechanism LIKE '%Assault%' OR injurymechanism LIKE '%Violence%'",
-        sports: "injurymechanism LIKE '%Sports%' OR injurymechanism LIKE '%Recreation%'",
-      };
-      if (mechanismMap[mechanism]) {
-        whereClauses.push(`(${mechanismMap[mechanism]})`);
-      }
-    }
-
-    if (whereClauses.length > 0) {
-      params.$where = whereClauses.join(' AND ');
-    }
-
+    if (state || injury_type !== 'tbi' || (mechanism && mechanism !== 'all'))
+      throw new Error('This TBI dataset supports national totals by year only');
+    if (year) params.$where = `year=${year}`;
     const data = await this.makeRequest(datasetId, params);
 
     return {
@@ -648,7 +754,7 @@ export class CDCClient {
     venue?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Select dataset based on policy type
     const datasetMap: Record<string, string> = {
@@ -660,7 +766,8 @@ export class CDCClient {
       ecigarette: DATASETS.ecigarette_legislation,
     };
 
-    const datasetId = datasetMap[policy_type] || DATASETS.smokefree_air_legislation;
+    const datasetId =
+      datasetMap[policy_type] || DATASETS.smokefree_air_legislation;
 
     const params: Record<string, any> = {
       $limit: Math.min(limit, 50000),
@@ -668,7 +775,8 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`locationabbr='${state.toUpperCase()}'`);
+    if (state)
+      whereClauses.push(`locationabbr='${literal(state.toUpperCase())}'`);
     if (year) whereClauses.push(`year=${year}`);
     if (venue && venue !== 'all' && policy_type === 'smokefree_air') {
       const venueMap: Record<string, string> = {
@@ -687,7 +795,11 @@ export class CDCClient {
       params.$where = whereClauses.join(' AND ');
     }
 
-    const data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
+    const data = await this.makeRequest(
+      datasetId,
+      params,
+      CHRONICDATA_BASE_URL,
+    );
 
     return {
       dataset: `tobacco_policy_${policy_type}`,
@@ -706,7 +818,7 @@ export class CDCClient {
     pathogen?: string,
     year?: number,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Select dataset based on disease type
     const datasetMap: Record<string, string> = {
@@ -724,23 +836,22 @@ export class CDCClient {
     };
 
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`state='${state}'`);
     if (year) whereClauses.push(`year=${year}`);
-
-    // Pneumococcal-specific filtering
-    if (disease === 'pneumococcal' && serotype) {
-      whereClauses.push(`serotype='${serotype}'`);
+    if (disease === 'pneumococcal') {
+      if (state || pathogen)
+        throw new Error('Use serotype for site-level pneumococcal data');
+      if (serotype) whereClauses.push(`ipd_serotype='${literal(serotype)}'`);
+    } else {
+      if (serotype)
+        throw new Error('Serotype is unavailable for these records');
+      if (state) whereClauses.push(`state='${literal(stateName(state))}'`);
+      if (pathogen) whereClauses.push(`etiology LIKE '%${literal(pathogen)}%'`);
+      whereClauses.push(
+        disease === 'waterborne'
+          ? "primary_mode='Water'"
+          : "primary_mode='Food'",
+      );
     }
-
-    // Foodborne/waterborne-specific filtering
-    if ((disease === 'foodborne' || disease === 'waterborne') && pathogen) {
-      whereClauses.push(`(etiology LIKE '%${pathogen}%' OR confirmedagent LIKE '%${pathogen}%')`);
-    }
-
-    if (disease === 'waterborne') {
-      whereClauses.push("(mode LIKE '%Water%' OR waterexposure='Yes')");
-    }
-
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
@@ -764,18 +875,19 @@ export class CDCClient {
    * Real-time disease outbreak detection for 50+ notifiable diseases
    */
   async getNNDSSSurveillance(
-    nndss_disease: string = 'all',
+    nndss_disease: string,
     year?: string,
     state?: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Dataset mapping for different diseases
     const datasetMap: Record<string, string> = {
       arboviral: DATASETS.nndss_arboviral,
       hepatitis: DATASETS.nndss_hepatitis,
       tuberculosis: year
-        ? (DATASETS[`nndss_tb_${year}` as keyof typeof DATASETS] as string) || DATASETS.nndss_tuberculosis
+        ? (DATASETS[`nndss_tb_${year}` as keyof typeof DATASETS] as string) ||
+          DATASETS.nndss_tuberculosis
         : DATASETS.nndss_tuberculosis,
       rubella: DATASETS.nndss_rubella,
       pertussis: DATASETS.nndss_pertussis,
@@ -784,7 +896,8 @@ export class CDCClient {
       botulism: DATASETS.nndss_botulism,
     };
 
-    const datasetId = datasetMap[nndss_disease] || DATASETS.nndss_tuberculosis;
+    const datasetId = datasetMap[nndss_disease];
+    if (!datasetId) throw new Error('Select one NNDSS disease');
 
     const params: Record<string, any> = {
       $limit: Math.min(limit, 50000),
@@ -793,8 +906,11 @@ export class CDCClient {
 
     // Add state filter if provided
     const whereClauses: string[] = [];
+    if (year) whereClauses.push(`mmwr_year=${year}`);
     if (state) {
-      whereClauses.push(`reporting_area='${state.toUpperCase()}'`);
+      whereClauses.push(
+        `reporting_area='${literal(stateName(state).toUpperCase())}'`,
+      );
     }
 
     if (whereClauses.length > 0) {
@@ -819,7 +935,7 @@ export class CDCClient {
     county?: string,
     equity_metrics?: boolean,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Choose dataset based on geographic level
     let datasetId: string;
@@ -839,9 +955,16 @@ export class CDCClient {
 
     // Build filters
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`location='${state.toUpperCase()}'` + ` OR stateabbr='${state.toUpperCase()}' OR recip_state='${state.toUpperCase()}'`);
-    if (county) whereClauses.push(`recip_county='${county}' OR county='${county}'`);
-
+    if (equity_metrics && datasetId !== DATASETS.covid_vax_county)
+      throw new Error('Use county records for equity metrics');
+    if (vax_geography === 'national' && (state || county))
+      throw new Error('National data cannot be filtered by state or county');
+    if (vax_geography === 'national') whereClauses.push("location='US'");
+    if (state)
+      whereClauses.push(
+        `${datasetId === DATASETS.covid_vax_county ? 'recip_state' : 'location'}='${literal(state.toUpperCase())}'`,
+      );
+    if (county) whereClauses.push(`recip_county='${literal(county)}'`);
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }
@@ -866,7 +989,7 @@ export class CDCClient {
     state?: string,
     county?: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<CDCResponse> {
     // Choose dataset based on parameters
     let datasetId: string;
@@ -887,22 +1010,27 @@ export class CDCClient {
 
     // Build filters
     const whereClauses: string[] = [];
-    if (state) whereClauses.push(`state='${state.toUpperCase()}' OR state_name='${state}' OR stateabbr='${state.toUpperCase()}'`);
-    if (county) whereClauses.push(`county='${county}'`);
-    if (drug_type !== 'all') {
-      // Drug type mapping for indicator field
-      const drugMap: Record<string, string> = {
-        opioid: "indicator LIKE '%Opioid%' OR indicator LIKE '%Synthetic opioids%'",
-        fentanyl: "indicator LIKE '%Fentanyl%' OR indicator LIKE '%Synthetic opioids%'",
-        heroin: "indicator LIKE '%Heroin%'",
-        cocaine: "indicator LIKE '%Cocaine%'",
-        methamphetamine: "indicator LIKE '%Methamphetamine%' OR indicator LIKE '%Psychostimulants%'",
-      };
-      if (drugMap[drug_type]) {
-        whereClauses.push(`(${drugMap[drug_type]})`);
-      }
-    }
-
+    if (overdose_geography === 'national' && (state || county))
+      throw new Error('National data cannot be filtered by state or county');
+    if (datasetId === DATASETS.overdose_county) {
+      if (drug_type !== 'all' || !provisional)
+        throw new Error('County data is provisional and covers all drugs');
+      if (state)
+        whereClauses.push(`st_abbrev='${literal(state.toUpperCase())}'`);
+      if (county) whereClauses.push(`countyname='${literal(county)}'`);
+    } else if (datasetId === DATASETS.overdose_by_drug) {
+      if (!provisional) throw new Error('Drug-specific data is provisional');
+      if (state || overdose_geography !== 'national')
+        throw new Error(
+          'Drug-specific overdose data covers the US and regions only. Select national geography.',
+        );
+      if (overdose_geography === 'national')
+        whereClauses.push("jurisdiction_occurrence='United States'");
+      whereClauses.push(`lower(drug_involved) LIKE '%${drug_type}%'`);
+    } else if (datasetId === DATASETS.overdose_provisional_state) {
+      if (state) whereClauses.push(`state='${literal(state.toUpperCase())}'`);
+      if (overdose_geography === 'national') whereClauses.push("state='US'");
+    } else if (state) throw new Error('Final demographic data is national');
     if (whereClauses.length > 0) {
       params.$where = whereClauses.join(' AND ');
     }

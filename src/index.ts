@@ -18,7 +18,9 @@ import { CDCToolRequest } from './types.js';
 // Initialize CDC client with optional app token from environment
 const appToken = process.env.CDC_APP_TOKEN;
 if (appToken) {
-  console.error('CDC MCP Server: Using app token for enhanced rate limits (1000 req/hour)');
+  console.error(
+    'CDC MCP Server: Using app token for enhanced rate limits (1000 req/hour)',
+  );
 } else {
   console.error('CDC MCP Server: No app token - using shared rate limit pool');
 }
@@ -35,7 +37,7 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
-  }
+  },
 );
 
 // Tool definition with unified interface
@@ -115,16 +117,18 @@ TIER 2 EXPANSION METHODS:
       geography_level: {
         type: 'string',
         enum: ['county', 'place', 'tract', 'zcta'],
-        description: 'For get_places_data: Geographic level (county, place, tract, zcta)',
+        description:
+          'For get_places_data: Geographic level (county, place, tract, zcta)',
       },
       year: {
         type: 'string',
         description:
-          'For get_places_data/get_brfss_data: Data release year (e.g., "2023", "2024", or integer for BRFSS)',
+          'For get_places_data/get_brfss_data: Data release year (e.g., "2023", "2024", "2025" or a BRFSS survey year)',
       },
       state: {
         type: 'string',
-        description: 'State abbreviation (e.g., "CA", "TX", "NY")',
+        description:
+          'State abbreviation, or numeric state FIPS for environmental health',
       },
       measure_id: {
         type: 'string',
@@ -133,13 +137,20 @@ TIER 2 EXPANSION METHODS:
       },
       location: {
         type: 'string',
-        description: 'Specific location name (e.g., "Harris County", "Los Angeles")',
+        description:
+          'Specific location name (e.g., "Harris County", "Los Angeles")',
       },
 
       // BRFSS parameters
       dataset_type: {
         type: 'string',
-        enum: ['obesity_national', 'obesity_state', 'diabetes', 'asthma'],
+        enum: [
+          'obesity_national',
+          'obesity_state',
+          'diabetes',
+          'asthma',
+          'comprehensive',
+        ],
         description: 'For get_brfss_data: Type of BRFSS dataset',
       },
 
@@ -156,7 +167,8 @@ TIER 2 EXPANSION METHODS:
       },
       where_clause: {
         type: 'string',
-        description: 'For search_dataset: SoQL WHERE clause (e.g., "stateabbr=\'CA\' AND year>2020")',
+        description:
+          'For search_dataset: SoQL WHERE clause (e.g., "stateabbr=\'CA\' AND year>2020")',
       },
       order_by: {
         type: 'string',
@@ -166,7 +178,8 @@ TIER 2 EXPANSION METHODS:
       // Pagination parameters
       limit: {
         type: 'integer',
-        description: 'Maximum number of results to return (default: 100, max: 50000)',
+        description:
+          'Maximum number of results to return (default: 100, max: 50000)',
         default: 100,
         minimum: 1,
         maximum: 50000,
@@ -183,7 +196,14 @@ TIER 2 EXPANSION METHODS:
       // YRBSS parameters
       topic: {
         type: 'string',
-        enum: ['substance_use', 'mental_health', 'violence', 'sexual_behaviors', 'nutrition', 'physical_activity'],
+        enum: [
+          'substance_use',
+          'mental_health',
+          'violence',
+          'sexual_behaviors',
+          'nutrition',
+          'physical_activity',
+        ],
         description: 'For get_yrbss_data: Topic category filter',
       },
 
@@ -191,7 +211,8 @@ TIER 2 EXPANSION METHODS:
       virus: {
         type: 'string',
         enum: ['rsv', 'covid', 'flu', 'combined'],
-        description: 'For get_respiratory_surveillance: Virus type to filter (default: combined)',
+        description:
+          'For get_respiratory_surveillance: Virus type to filter (default: combined)',
       },
 
       // Vaccination parameters
@@ -217,11 +238,13 @@ TIER 2 EXPANSION METHODS:
       pollutant: {
         type: 'string',
         enum: ['pm25', 'ozone', 'combined'],
-        description: 'For get_environmental_health: Air pollutant type (default: combined)',
+        description:
+          'For get_environmental_health: Air pollutant type (default: combined)',
       },
       county: {
         type: 'string',
-        description: 'For get_environmental_health: County name filter',
+        description:
+          'Use county FIPS with state FIPS for environmental health, otherwise a county name',
       },
 
       // Tobacco impact parameters
@@ -235,7 +258,8 @@ TIER 2 EXPANSION METHODS:
       health_domain: {
         type: 'string',
         enum: ['oral', 'vision'],
-        description: 'For get_oral_vision_health: Health domain (oral or vision)',
+        description:
+          'For get_oral_vision_health: Health domain (oral or vision)',
       },
 
       // === TIER 2 EXPANSION PARAMETERS ===
@@ -244,7 +268,8 @@ TIER 2 EXPANSION METHODS:
       injury_type: {
         type: 'string',
         enum: ['tbi', 'motor_vehicle', 'all'],
-        description: 'For get_injury_surveillance: Type of injury (default: tbi)',
+        description:
+          'For get_injury_surveillance: Type of injury (default: tbi)',
       },
       mechanism: {
         type: 'string',
@@ -255,13 +280,20 @@ TIER 2 EXPANSION METHODS:
       // Tobacco policy parameters
       policy_type: {
         type: 'string',
-        enum: ['smokefree_air', 'licensure', 'tax', 'medicaid_cessation', 'ecigarette'],
+        enum: [
+          'smokefree_air',
+          'licensure',
+          'tax',
+          'medicaid_cessation',
+          'ecigarette',
+        ],
         description: 'For get_tobacco_policy: Type of tobacco policy',
       },
       venue: {
         type: 'string',
         enum: ['workplace', 'restaurant', 'bar', 'government', 'school', 'all'],
-        description: 'For get_tobacco_policy: Venue type for smokefree air legislation',
+        description:
+          'For get_tobacco_policy: Venue type for smokefree air legislation',
       },
 
       // Infectious disease parameters
@@ -272,11 +304,13 @@ TIER 2 EXPANSION METHODS:
       },
       serotype: {
         type: 'string',
-        description: 'For get_infectious_disease: Pneumococcal serotype filter (e.g., "19A", "3")',
+        description:
+          'For get_infectious_disease: Pneumococcal serotype filter (e.g., "19A", "3")',
       },
       pathogen: {
         type: 'string',
-        description: 'For get_infectious_disease: Pathogen name for foodborne/waterborne outbreaks',
+        description:
+          'For get_infectious_disease: Pathogen name for foodborne/waterborne outbreaks',
       },
 
       // === PHASE 4 EXPANSION PARAMETERS ===
@@ -284,51 +318,89 @@ TIER 2 EXPANSION METHODS:
       // NNDSS surveillance parameters
       nndss_disease: {
         type: 'string',
-        enum: ['arboviral', 'hepatitis', 'tuberculosis', 'rubella', 'pertussis', 'haemophilus', 'qfever', 'botulism', 'all'],
-        description: 'For get_nndss_surveillance: Notifiable disease category (default: all)',
+        enum: [
+          'arboviral',
+          'hepatitis',
+          'tuberculosis',
+          'rubella',
+          'pertussis',
+          'haemophilus',
+          'qfever',
+          'botulism',
+        ],
+        description:
+          'For get_nndss_surveillance: Select one notifiable disease category',
       },
 
       // COVID vaccination parameters
       vax_geography: {
         type: 'string',
         enum: ['national', 'state', 'county'],
-        description: 'For get_covid_vaccination: Geographic level (default: state)',
+        description:
+          'For get_covid_vaccination: Geographic level (default: state)',
       },
       equity_metrics: {
         type: 'boolean',
-        description: 'For get_covid_vaccination: Include SVI and urban/rural equity metrics',
+        description:
+          'For get_covid_vaccination: Include SVI and urban/rural equity metrics',
       },
 
       // Drug overdose parameters
       overdose_geography: {
         type: 'string',
         enum: ['national', 'state', 'county'],
-        description: 'For get_overdose_surveillance: Geographic level (default: state)',
+        description:
+          'For get_overdose_surveillance: Geographic level (default: state)',
       },
       drug_type: {
         type: 'string',
-        enum: ['opioid', 'fentanyl', 'heroin', 'cocaine', 'methamphetamine', 'all'],
-        description: 'For get_overdose_surveillance: Specific drug type (default: all)',
+        enum: [
+          'opioid',
+          'fentanyl',
+          'heroin',
+          'cocaine',
+          'methamphetamine',
+          'all',
+        ],
+        description:
+          'For get_overdose_surveillance: Use national geography for a specific drug, otherwise use all',
       },
       provisional: {
         type: 'boolean',
-        description: 'For get_overdose_surveillance: Use provisional data (true) or finalized (false)',
+        description:
+          'For get_overdose_surveillance: Use provisional data (true) or finalized (false)',
       },
     },
     required: ['method'],
   },
 };
 
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
+const schema = {
+  ...CDC_TOOL.inputSchema,
+  additionalProperties: false,
+  properties: {
+    ...CDC_TOOL.inputSchema.properties,
+    year: {
+      type: 'string',
+      pattern: '^[0-9]{4}$',
+      description: 'PLACES release year or survey year',
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 50000 },
+    offset: { type: 'integer', minimum: 0 },
+  },
+};
+const validate = new AjvJsonSchemaValidator().getValidator(schema);
 // List tools handler
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
-    tools: [CDC_TOOL],
+    tools: [{ ...CDC_TOOL, inputSchema: schema }],
   };
 });
 
 // Call tool handler
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
+  const { name, arguments: args = {} } = request.params;
 
   if (name !== 'cdc_health_data') {
     throw new Error(`Unknown tool: ${name}`);
@@ -340,6 +412,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   console.error(`CDC MCP: Calling method ${method}`);
 
   try {
+    const check = validate(params);
+    if (!check.valid) throw new Error(check.errorMessage);
     let result: any;
 
     switch (method) {
@@ -350,7 +424,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'get_places_data':
         result = await cdcClient.getPlacesData({
           geography_level: params.geography_level || 'county',
-          year: params.year || '2024',
+          year: params.year || '2025',
           state: params.state,
           measure_id: params.measure_id,
           location: params.location,
@@ -385,7 +459,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'get_available_measures':
         if (!params.dataset_name) {
-          throw new Error('dataset_name is required for get_available_measures');
+          throw new Error(
+            'dataset_name is required for get_available_measures',
+          );
         }
         result = await cdcClient.getAvailableMeasures(params.dataset_name);
         break;
@@ -398,7 +474,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.topic,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -408,7 +484,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.state,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -422,7 +498,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.vaccine_type,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -432,7 +508,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.state,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -443,7 +519,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.county,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -453,20 +529,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.state,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
       case 'get_oral_vision_health':
         if (!params.health_domain) {
-          throw new Error('health_domain is required for get_oral_vision_health');
+          throw new Error(
+            'health_domain is required for get_oral_vision_health',
+          );
         }
         result = await cdcClient.getOralVisionHealth(
           params.health_domain,
           params.state,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -479,7 +557,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.mechanism,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -493,7 +571,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.venue,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -508,19 +586,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.pathogen,
           params.year ? parseInt(params.year) : undefined,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
       // === PHASE 4 EXPANSION METHODS ===
 
       case 'get_nndss_surveillance':
+        if (!params.nndss_disease) throw new Error('Select one NNDSS disease');
         result = await cdcClient.getNNDSSSurveillance(
-          params.nndss_disease || 'all',
+          params.nndss_disease,
           params.year,
           params.state,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -531,7 +610,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.county,
           params.equity_metrics,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -543,7 +622,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           params.state,
           params.county,
           params.limit || 100,
-          params.offset || 0
+          params.offset || 0,
         );
         break;
 
@@ -571,7 +650,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               method: params.method,
             },
             null,
-            2
+            2,
           ),
         },
       ],
