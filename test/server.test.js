@@ -90,3 +90,10 @@ test('uses full state names where required and excludes BRFSS medians', async ()
     /regions only/,
   );
 });
+
+test('rejects rows with neither a measure nor a location in named datasets', async () => {
+  await assert.rejects(call('get_places_data', { state: 'ZZ' }), /Missing PLACES/);
+  await assert.rejects(call('get_brfss_data', {
+    dataset_type: 'obesity_state', state: 'ZZ',
+  }), /Missing BRFSS/);
+});

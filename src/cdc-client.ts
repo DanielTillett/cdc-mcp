@@ -227,7 +227,11 @@ export class CDCClient {
       params.$where = whereClauses.join(' AND ');
     }
 
+    params.$order = ':id';
     const data = await this.makeRequest(datasetId, params);
+    if (data.some(row => !(row.measureid || row.measure) || !(row.locationid || row.locationname || row.stateabbr))) {
+      throw new Error('Missing PLACES measure or geography');
+    }
 
     return {
       dataset: datasetKey,
@@ -266,8 +270,12 @@ export class CDCClient {
       params.$where = whereClauses.join(' AND ');
     }
 
-    // BRFSS data is on chronicdata.cdc.gov
+    params.$order = ':id';
     const data = await this.makeRequest(datasetId, params);
+    if (data.some(row => !(row.locationabbr || row.locationdesc || row.locationid) ||
+        !(row.question || row.questionid || row.topic || row.measureid))) {
+      throw new Error('Missing BRFSS question or geography');
+    }
 
     return {
       dataset: datasetKey,
