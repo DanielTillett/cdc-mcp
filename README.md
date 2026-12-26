@@ -1,32 +1,78 @@
-# Unofficial CDC MCP Server
+# Unofficial CDC MCP server
 
-## BioClaw setup
+Query public health datasets for population estimates, survey results and trends.
 
-Use Node.js 26 or later. Run `npm ci` and `npm test` in this checkout to build and run the offline tests. Start the stdio server with `npm start`.
+Use a measure ID from the selected dataset. Retain the reporting year, geography and denominator with each estimate.
 
-PLACES `year` selects the release, from 2023 to 2025. Check the returned observation year. BRFSS uses survey years. Birth statistics are national. Air quality uses numeric state and county FIPS codes with pagination per pollutant. Select a single disease for NNDSS.
+## Connect a client
 
+Use Node.js 26 or later. Run these commands in the repository directory.
 
-A comprehensive MCP (Model Context Protocol) server providing access to CDC (Centers for Disease Control and Prevention) public health data through the Socrata Open Data API (SODA).
+```sh
+npm ci
+npm test
+```
 
-**Total Datasets**: 73 (no authentication required)
-**Surveillance Systems**: 18 different CDC programs
-**Health Measures**: 100+ indicators across chronic disease, behavioral risk, environmental health, outbreak detection, vaccination, and drug overdose
+Replace `/absolute/path/to` with the directory that contains your checkout. Add this entry to your client’s Model Context Protocol (MCP) configuration. The client starts the server over standard input and output.
 
-## Features
+```json
+{
+  "mcpServers": {
+    "cdc": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/cdc-mcp/build/index.js"
+      ]
+    }
+  }
+}
+```
 
-- **TypeScript Implementation**: Built with @modelcontextprotocol/sdk
-- **Comprehensive Coverage**: 73 public datasets across 18 surveillance systems
-- **Unified Interface**: Single tool with 18 specialized methods
-- **Real-Time Surveillance**: NNDSS outbreak detection for 50+ notifiable diseases
-- **COVID-19 Vaccination**: County-level tracking with equity metrics (SVI, urban/rural)
-- **Drug Overdose Crisis**: Real-time monitoring with drug-specific tracking (fentanyl, opioids)
-- **Rate Limiting**: Built-in rate limiting (500ms delay) to respect API quotas
-- **App Token Support**: Enhanced rate limits (1,000 requests/hour) with valid app token
-- **Flexible Querying**: Support for filtering, pagination, and custom SoQL queries
-- **100% Public Data**: All datasets accessible without authentication
+## Try a request
 
-## Available Data Sources
+Select `cdc_health_data` in your MCP client. Pass this JSON as the tool arguments.
+
+```json
+{
+  "method": "get_places_data",
+  "limit": 1
+}
+```
+
+## Use with BioClaw
+
+Set `CDC_MCP_SERVER_PATH` in BioClaw’s `.env` to the absolute path of this checkout. Run `npm run test:healthcare` from BioClaw to check the [whole suite](https://github.com/DanielTillett/bioclaw/blob/main/docs/servers.md). Prepare the other servers in the suite first.
+
+## Operation reference
+
+The server exposes 1 tool and 18 operations.
+
+### `cdc_health_data`
+
+Pass one of these values in `method`. Use `tools/list` to check the input schema. Each row shows the other fields in one example request. A dash means the example used only `method`.
+
+| Method | Example fields |
+| --- | --- |
+| `get_places_data` | `limit` |
+| `get_brfss_data` | `dataset_type`, `state`, `limit` |
+| `search_dataset` | `dataset_name`, `limit` |
+| `get_available_measures` | `dataset_name` |
+| `list_datasets` | — |
+| `get_yrbss_data` | `limit` |
+| `get_respiratory_surveillance` | `state`, `limit` |
+| `get_vaccination_coverage` | `age_group`, `state`, `limit` |
+| `get_birth_statistics` | `indicator`, `limit` |
+| `get_environmental_health` | `limit` |
+| `get_tobacco_impact` | `limit` |
+| `get_oral_vision_health` | `health_domain`, `limit` |
+| `get_injury_surveillance` | `limit` |
+| `get_tobacco_policy` | `policy_type`, `limit` |
+| `get_infectious_disease` | `disease`, `limit` |
+| `get_nndss_surveillance` | `nndss_disease`, `state`, `limit` |
+| `get_covid_vaccination` | `vax_geography`, `state`, `limit` |
+| `get_overdose_surveillance` | `drug_type`, `overdose_geography`, `limit` |
+
+## Available data sources
 
 ### Dataset Coverage (73 Total)
 
@@ -50,24 +96,6 @@ A comprehensive MCP (Model Context Protocol) server providing access to CDC (Cen
 | **NNDSS** | **14** | **Real-time outbreak detection (50+ notifiable diseases)** |
 | **COVID-19 Vaccination** | **4** | **County-level tracking with equity metrics** |
 | **Drug Overdose** | **6** | **Provisional + finalized overdose data by drug type** |
-
-## Usage
-
-```json
-{
-  "mcpServers": {
-    "cdc-mcp-server": {
-      "command": "node",
-      "args": ["/path/to/cdc-mcp-server/build/index.js"],
-      "env": {
-        "CDC_APP_TOKEN": "your_app_token_here"
-      }
-    }
-  }
-}
-```
-
-**Note**: The `CDC_APP_TOKEN` environment variable is optional but recommended for enhanced rate limits (1,000 req/hour vs shared pool).
 
 ## MCP Methods
 
@@ -541,7 +569,7 @@ All overdoses (finalized data):
 - `LPA`: No leisure-time physical activity
 - `SLEEP`: Sleep <7 hours
 
-## Dataset Reference
+## Dataset reference
 
 ### Complete Dataset List (73)
 
@@ -659,7 +687,7 @@ All overdoses (finalized data):
 
 </details>
 
-## Rate Limiting
+## Rate limits
 
 The server implements conservative rate limiting (500ms between requests):
 
@@ -668,7 +696,7 @@ The server implements conservative rate limiting (500ms between requests):
 
 To increase limits, register for a free app token at https://data.cdc.gov/profile/app_tokens
 
-## Response Format
+## Response format
 
 All methods return JSON with consistent structure:
 
@@ -717,7 +745,7 @@ data_value DESC
 year ASC, data_value DESC
 ```
 
-## Data Sources
+## Data sources
 
 All data comes from official CDC sources:
 - https://data.cdc.gov
