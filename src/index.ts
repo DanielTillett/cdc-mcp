@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { calls } from './call-scope.js';
 
 /**
  * CDC MCP Server
@@ -399,7 +400,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 });
 
 // Call tool handler
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+server.setRequestHandler(CallToolRequestSchema, async (request, extra) => calls.run(extra.signal, async () => {
   const { name, arguments: args = {} } = request.params;
 
   if (name !== 'cdc_health_data') {
@@ -657,7 +658,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       isError: true,
     };
   }
-});
+}));
 
 // Main entry point
 async function main() {

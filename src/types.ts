@@ -182,11 +182,3 @@ export interface SearchDatasetRequest {
   limit: number;
   offset: number;
 }
-
-/**
- * Rate Limiter State
- */
-export interface RateLimiter {
-  lastRequestTime: number;
-  delay: number;
-}

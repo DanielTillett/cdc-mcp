@@ -689,6 +689,8 @@ All overdoses (finalized data):
 
 ## Rate limits
 
+Allow 120 seconds per tool call. The server limits each lookup to 115 seconds, including retries, waits and any secondary queries. A request can wait up to 90 seconds for socket activity. YRBSS results use the Socrata row ID for consistent ordering across pages.
+
 The server implements conservative rate limiting (500ms between requests):
 
 - **Without app token**: Shared pool (may be throttled)

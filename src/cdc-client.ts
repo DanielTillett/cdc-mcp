@@ -1,8 +1,10 @@
+import { calls, callSignal } from './call-scope.js';
 /**
  * CDC SODA API Client
  * Handles interactions with CDC's Socrata Open Data API (SODA) for public health data.
  */
 
+import { setTimeout as wait } from 'node:timers/promises';
 import axios, { AxiosInstance } from 'axios';
 
 import {
@@ -18,9 +20,10 @@ import {
   PlacesDataRequest,
   BRFSSDataRequest,
   SearchDatasetRequest,
-  RateLimiter,
 } from './types.js';
 
+// Leave time for the MCP caller to receive a structured error after a stall.
+const LOOKUP_TIMEOUT_MS = 115000;
 const states: Record<string, string> = {
   AL: 'Alabama',
   AK: 'Alaska',
@@ -74,6 +77,13 @@ const states: Record<string, string> = {
   WI: 'Wisconsin',
   WY: 'Wyoming',
 };
+function retryDelay(header: unknown): number {
+  const value = String(header ?? '').trim();
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+}
+
 function stateName(state: string) {
   return states[state.toUpperCase()] ?? state;
 }
@@ -89,15 +99,11 @@ const brfssFilters: Record<string, string> = {
   brfss_diabetes: "topic='Diabetes' AND response='Yes'",
 };
 export class CDCClient {
-  private rateLimiter: RateLimiter;
+  private slot = Promise.resolve();
+  private lastStart = -Infinity;
   private axiosInstance: AxiosInstance;
 
   constructor(appToken?: string) {
-    this.rateLimiter = {
-      lastRequestTime: 0,
-      delay: REQUEST_DELAY_MS,
-    };
-
     // Create axios instance with retry logic
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -110,22 +116,23 @@ export class CDCClient {
     }
 
     this.axiosInstance = axios.create({
-      timeout: 30000,
+      timeout: 90000,
       headers,
     });
   }
-  /**
-   * Implement rate limiting between requests
-   */
-  private async rateLimit(): Promise<void> {
-    const now = Date.now();
-    const slot = Math.max(
-      now,
-      this.rateLimiter.lastRequestTime + this.rateLimiter.delay,
-    );
-    this.rateLimiter.lastRequestTime = slot;
-    if (slot > now)
-      await new Promise((resolve) => setTimeout(resolve, slot - now));
+  // Queue actual starts. A delayed timer cannot release multiple requests at once.
+  private startRequest(url: string, params: Record<string, unknown>, signal: AbortSignal) {
+    const turn = this.slot.then(async () => {
+      signal.throwIfAborted();
+      let remaining;
+      while ((remaining = this.lastStart + REQUEST_DELAY_MS - performance.now()) > 0)
+        await wait(Math.ceil(remaining), undefined, { signal });
+      signal.throwIfAborted();
+      this.lastStart = performance.now();
+      return { response: this.axiosInstance.get(url, { params, signal }) };
+    });
+    this.slot = turn.then(() => {}, () => {});
+    return turn;
   }
   /**
    * Make a request to CDC SODA API with rate limiting
@@ -134,44 +141,42 @@ export class CDCClient {
     endpoint: string,
     params: Record<string, any> = {},
     baseUrl: string = CDC_BASE_URL,
-    attempt = 0,
+    deadline = AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
   ): Promise<any[]> {
-    await this.rateLimit();
-
+    const signal = callSignal(deadline)!;
     const url = `${baseUrl}/${endpoint}.json`;
-
     try {
-      const response = await this.axiosInstance.get(url, { params });
-      console.error(`CDC API request successful: ${endpoint}`);
-      if (
-        !Array.isArray(response.data) ||
-        response.data.some(
-          (row) => !row || typeof row !== 'object' || Array.isArray(row),
-        )
-      )
-        throw new Error('Invalid CDC dataset response');
-      return response.data;
-    } catch (error: any) {
-      const status = error.response?.status;
-      if (
-        attempt < 3 &&
-        axios.isAxiosError(error) &&
-        (!status || status === 429 || status >= 500)
-      ) {
-        const wait = Number(error.response?.headers?.['retry-after']);
-        if (!Number.isFinite(wait) || wait <= 30) {
-          await new Promise((resolve) =>
-            setTimeout(
-              resolve,
-              Math.max(
-                500 * 2 ** attempt,
-                Number.isFinite(wait) ? wait * 1000 : 0,
-              ),
-            ),
-          );
-          return this.makeRequest(endpoint, params, baseUrl, attempt + 1);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const { response: pending } = await this.startRequest(url, params, signal);
+          const response = await pending;
+          if (
+            !Array.isArray(response.data) ||
+            response.data.some(
+              (row) => !row || typeof row !== 'object' || Array.isArray(row),
+            )
+          )
+            throw new Error('Invalid CDC dataset response');
+          return response.data;
+        } catch (error) {
+          if (
+            attempt >= 3 ||
+            !axios.isAxiosError(error) ||
+            axios.isCancel(error)
+          )
+            throw error;
+          const status = error.response?.status;
+          if (status && status !== 429 && status < 500) throw error;
+          const delay = retryDelay(error.response?.headers?.['retry-after']);
+          if (delay > 30000) throw error;
+          await wait(Math.max(500 * 2 ** attempt, delay), undefined, {
+            signal,
+          });
         }
       }
+    } catch (error: any) {
+      calls.getStore()?.throwIfAborted();
+      if (signal.aborted) throw new Error('CDC lookup deadline exceeded');
       if (error.response?.status === 429) {
         throw new Error('CDC API rate limit exceeded. Please try again later.');
       } else if (error.response?.status === 403) {
@@ -332,12 +337,18 @@ export class CDCClient {
         .filter(Boolean)
         .join(' AND ');
     // Try data.cdc.gov first, fall back to chronicdata.cdc.gov
+    const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
     let data: any[];
     try {
-      data = await this.makeRequest(datasetId, params);
+      data = await this.makeRequest(datasetId, params, CDC_BASE_URL, signal);
     } catch (error) {
       if ((error as any).cause?.response?.status !== 404) throw error;
-      data = await this.makeRequest(datasetId, params, CHRONICDATA_BASE_URL);
+      data = await this.makeRequest(
+        datasetId,
+        params,
+        CHRONICDATA_BASE_URL,
+        signal,
+      );
     }
 
     return {
@@ -413,6 +424,7 @@ export class CDCClient {
     const params: Record<string, any> = {
       $limit: Math.min(limit, 50000),
       $offset: offset,
+      $order: ':id',
     };
 
     const whereClauses: string[] = [];
@@ -612,17 +624,23 @@ export class CDCClient {
     }
     if (year) where.push(`year=${year}`);
     const data: any[] = [];
+    const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
     for (const [name, id] of Object.entries({
       pm25: DATASETS.air_quality_tracking,
       ozone: DATASETS.air_quality_ozone,
     })) {
       if (pollutant && pollutant !== 'combined' && pollutant !== name) continue;
-      const rows = await this.makeRequest(id, {
-        $limit: limit,
-        $offset: offset,
-        $where: where.join(' AND ') || undefined,
-        $order: 'year DESC',
-      });
+      const rows = await this.makeRequest(
+        id,
+        {
+          $limit: limit,
+          $offset: offset,
+          $where: where.join(' AND ') || undefined,
+          $order: 'year DESC',
+        },
+        CDC_BASE_URL,
+        signal,
+      );
       data.push(...rows.map((row) => ({ ...row, pollutant: name })));
     }
     return { dataset: 'air_quality_tracking', count: data.length, data };
